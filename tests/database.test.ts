@@ -136,6 +136,15 @@ describe('phase 1 database contract', () => {
     await db.exec('set local role anon');
     await expect(summary()).rejects.toThrow(/permission denied/);
   });
+  it('lets only the anonymous keep-alive ping call keep_alive', async () => {
+    const result = await db.query<{ role: string; allowed: boolean }>(`
+      select role, has_function_privilege(role, 'public.keep_alive()', 'EXECUTE') as allowed
+      from (values ('anon'), ('authenticated')) roles(role)
+    `);
+    expect(result.rows).toEqual([{ role: 'anon', allowed: true }, { role: 'authenticated', allowed: false }]);
+    await db.exec('set local role anon');
+    expect((await db.query('select public.keep_alive() as ok')).rows).toEqual([{ ok: true }]);
+  });
   it('keeps the signup trigger private while still creating profiles', async () => {
     const result = await db.query<{ role: string; allowed: boolean }>(`
       select role, has_function_privilege(role, 'public.handle_new_user()', 'EXECUTE') as allowed
